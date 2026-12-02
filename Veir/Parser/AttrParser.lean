@@ -712,6 +712,19 @@ partial def parseOptionalLocationAttr : AttrParserM (Option Attribute) := do
   return some (LocationAttr.mk body)
 
 /--
+  Parse an affine map attribute, if present.
+  Its syntax is `affine_map<...>`, e.g. `affine_map<(d0, d1) -> (d0, d1)>`.
+  The body between the angle brackets is kept verbatim as a string.
+-/
+partial def parseOptionalAffineMapAttr : AttrParserM (Option AffineMapAttr) := do
+  if !(← parseOptionalKeyword "affine_map".toByteArray) then
+    return none
+  parsePunctuation "<"
+  let body ← parseUnregisteredAttrBody
+  parsePunctuation ">"
+  return some (AffineMapAttr.mk body)
+
+/--
   Parse an LLVM void type `!llvm.void`, if present.
 -/
 partial def parseOptionalLLVMVoidType : AttrParserM (Option TypeAttr) := do
@@ -1553,6 +1566,8 @@ partial def parseOptionalAttribute : AttrParserM (Option Attribute) := do
     return some cirIntAttr
   if let some cirBoolAttr ← parseOptionalCirBoolAttr then
     return some cirBoolAttr
+  if let some affineMapAttr ← parseOptionalAffineMapAttr then
+    return some affineMapAttr
   if let some dialectAttr ← parseOptionalDialectAttr then
     return some (← parseOptionalUnregisteredAttrType dialectAttr)
   else if let some locationAttr ← parseOptionalLocationAttr then

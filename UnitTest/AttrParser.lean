@@ -526,6 +526,36 @@ macro "#assert " e:term : command =>
 #assert expectSuccessAttr r#"loc("CSE"("mysource.cc":10:8))"# (LocationAttr.mk r#""CSE"("mysource.cc":10:8)"#)
 #assert expectSuccessAttr "loc(?)" (LocationAttr.mk "?")
 
+/-! ## Affine map attribute -/
+
+-- The body between the angle brackets is kept verbatim as a string.
+#assert expectSuccessAttr "affine_map<(d0, d1) -> (d0, d1)>"
+  (AffineMapAttr.mk "(d0, d1) -> (d0, d1)")
+-- A permutation map, as used by `vector.transfer_read`/`vector.transfer_write`.
+#assert expectSuccessAttr "affine_map<(d0, d1) -> (d1, d0)>"
+  (AffineMapAttr.mk "(d0, d1) -> (d1, d0)")
+-- A map with no dimensions and no results.
+#assert expectSuccessAttr "affine_map<() -> ()>" (AffineMapAttr.mk "() -> ()")
+-- A map with a single dimension.
+#assert expectSuccessAttr "affine_map<(d0) -> (d0)>" (AffineMapAttr.mk "(d0) -> (d0)")
+-- A map with symbols and an affine expression.
+#assert expectSuccessAttr "affine_map<(d0)[s0] -> (d0 + s0)>"
+  (AffineMapAttr.mk "(d0)[s0] -> (d0 + s0)")
+-- A projection that drops a dimension.
+#assert expectSuccessAttr "affine_map<(d0, d1, d2) -> (d0, d2)>"
+  (AffineMapAttr.mk "(d0, d1, d2) -> (d0, d2)")
+-- A constant result map.
+#assert expectSuccessAttr "affine_map<() -> (0)>" (AffineMapAttr.mk "() -> (0)")
+-- `affine_map` is only an attribute, never a type.
+#assert expectMissingType "affine_map<(d0) -> (d0)>"
+-- Printing reproduces the source text exactly.
+#assert expectRoundTripAttr "affine_map<(d0, d1) -> (d0, d1)>"
+#assert expectRoundTripAttr "affine_map<(d0)[s0] -> (d0 + s0)>"
+#assert expectRoundTripAttr "affine_map<() -> ()>"
+-- An unterminated body reports the unclosed bracket.
+#assert expectErrorAttr "affine_map<(d0) -> (d0)"
+  "unexpected end of file before closing of attribute body" (some 23)
+
 /-! ## Modarith type -/
 
 #assert expectSuccessType "!mod_arith.int<17 : i64>" (ModArithType.mk (IntegerAttr.mk 17 (IntegerType.signless 64)))
