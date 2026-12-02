@@ -360,6 +360,19 @@ structure LocationAttr where
 deriving Inhabited, Repr, DecidableEq, Hashable
 
 /--
+  An affine map attribute, e.g. `affine_map<(d0, d1) -> (d0, d1)>`.
+
+  The map body (everything between the `affine_map<` and the closing `>`) is
+  kept verbatim as a string until VeIR needs to interpret the map. This is
+  enough to parse and print operations such as `vector.contract` and
+  `vector.transfer_read`/`vector.transfer_write`, whose `indexing_maps` and
+  `permutation_map` attributes are affine maps.
+-/
+structure AffineMapAttr where
+  value : String
+deriving Inhabited, Repr, DecidableEq, Hashable
+
+/--
   An array of integer attributes.
   The values are stored as an array of integers, and an associated integer type.
   Note that the integers are not necessarily in the range of the integer type.
@@ -816,6 +829,8 @@ inductive Attribute
 | unitAttr (attr : UnitAttr)
 /-- Location attribute -/
 | locationAttr (attr : LocationAttr)
+/-- Affine map attribute -/
+| affineMapAttr (attr : AffineMapAttr)
 /-- Array attribute -/
 | arrayAttr (attr : ArrayAttr)
 /-- Dense array attribute -/
@@ -1111,6 +1126,9 @@ instance : ToString UnitAttr where
 instance : ToString LocationAttr where
   toString attr := s!"loc(" ++ attr.value ++ ")"
 
+instance : ToString AffineMapAttr where
+  toString attr := s!"affine_map<{attr.value}>"
+
 instance : ToString DenseArrayAttr where
   toString attr :=
     let values := if attr.values.isEmpty then ""
@@ -1345,6 +1363,7 @@ partial def Attribute.toString (attr : Attribute) : String :=
   | .stringAttr attr => ToString.toString attr
   | .unitAttr attr => ToString.toString attr
   | .locationAttr attr => ToString.toString attr
+  | .affineMapAttr attr => ToString.toString attr
   | .arrayAttr attr => attr.toString
   | .denseElementsAttr attr => ToString.toString attr
   | .denseArrayAttr attr => ToString.toString attr
@@ -1871,6 +1890,8 @@ def Attribute.decEq (attr1 attr2 : @& Attribute) : Decidable (attr1 = attr2) := 
     exact IsAttr.decEqAgainst x attr2 (decEq x)
   case locationAttr x =>
     exact IsAttr.decEqAgainst x attr2 (decEq x)
+  case affineMapAttr x =>
+    exact IsAttr.decEqAgainst x attr2 (decEq x)
   case arrayAttr x =>
     exact IsAttr.decEqAgainst x attr2 (ArrayAttr.decEq x)
   case denseArrayAttr x =>
@@ -1996,6 +2017,7 @@ def isType (attr : Attribute) : Bool :=
   | .stringAttr _ => false
   | .unitAttr _ => false
   | .locationAttr _ => false
+  | .affineMapAttr _ => false
   | .arrayAttr _ => false
   | .denseArrayAttr _ => false
   | .denseElementsAttr _ => false
