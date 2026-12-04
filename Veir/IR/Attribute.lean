@@ -669,6 +669,24 @@ structure TensorType where
   elementType : Attribute
 
 /--
+  A builtin ranked memref type with a static shape, e.g. `memref<2x4xf32>`.
+
+  A memref is a reference to a region of memory holding elements of
+  `elementType` laid out according to `shape`. Unlike tensors, memrefs have
+  reference semantics: they are read and written by `memref.load` and
+  `memref.store`.
+
+  Dynamic dimensions (`?`), unranked memrefs (`memref<*xf32>`), layouts, and
+  memory spaces are not yet supported. The identity layout is assumed.
+
+  The element-type invariant (`MemRefType.isValidElementType`) is not
+  proof-enforced in VeIR; the parser rejects invalid element types.
+-/
+structure MemRefType where
+  shape : Array Nat
+  elementType : Attribute
+
+/--
   The signature of a function, consisting of an array of input attributes
   and an array of output attributes.
 -/
@@ -780,6 +798,8 @@ inductive Attribute
 | vectorType (type : VectorType)
 /-- Builtin ranked tensor type -/
 | tensorType (type : TensorType)
+/-- Builtin ranked memref type -/
+| memrefType (type : MemRefType)
 /-- Integer attribute -/
 | integerAttr (attr : IntegerAttr)
 /-- Index attribute -/
@@ -902,11 +922,11 @@ end
 
 /- Derive Repr and Hashable instances for the mutual group. -/
 derive_mutual_repr for
-  VectorType, TensorType, FunctionType, LLVMFunctionType, CirFuncType,
+  VectorType, TensorType, MemRefType, FunctionType, LLVMFunctionType, CirFuncType,
   ArrayAttr, DictionaryAttr, LLVM.ArrayType, LLVM.StructType, Match.OptionalType,
   UnregisteredAttr, Attribute
 derive_mutual_hashable for
-  VectorType, TensorType, FunctionType, LLVMFunctionType, CirFuncType,
+  VectorType, TensorType, MemRefType, FunctionType, LLVMFunctionType, CirFuncType,
   ArrayAttr, DictionaryAttr, LLVM.ArrayType, LLVM.StructType, Match.OptionalType,
   UnregisteredAttr, Attribute
 
@@ -914,6 +934,9 @@ instance : Inhabited VectorType where
   default := { shape := #[], elementType := .integerType (IntegerType.signless 0) }
 
 instance : Inhabited TensorType where
+  default := { shape := #[], elementType := .integerType (IntegerType.signless 0) }
+
+instance : Inhabited MemRefType where
   default := { shape := #[], elementType := .integerType (IntegerType.signless 0) }
 
 instance : Coe FunctionType LLVMFunctionType where
@@ -957,6 +980,10 @@ theorem VectorType.sizeOf_elementType {t : VectorType} :
 theorem TensorType.sizeOf_elementType {t : TensorType} :
     sizeOf t.elementType < sizeOf t := by
   grind [cases TensorType]
+
+theorem MemRefType.sizeOf_elementType {t : MemRefType} :
+    sizeOf t.elementType < sizeOf t := by
+  grind [cases MemRefType]
 
 theorem LLVMFunctionType.sizeOf_functionType {ft : LLVMFunctionType} :
     sizeOf ft.functionType < sizeOf ft := by
@@ -1249,6 +1276,9 @@ partial def VectorType.toString (type : VectorType) : String :=
 partial def TensorType.toString (type : TensorType) : String :=
   shapedTypeToString "tensor" type.shape (Attribute.toString type.elementType)
 
+partial def MemRefType.toString (type : MemRefType) : String :=
+  shapedTypeToString "memref" type.shape (Attribute.toString type.elementType)
+
 partial def ArrayAttr.toString (attr : ArrayAttr) : String :=
   let elems := String.intercalate ", " (attr.value.toList.map Attribute.toString)
   s!"[{elems}]"
@@ -1335,6 +1365,7 @@ partial def Attribute.toString (attr : Attribute) : String :=
   | .floatType type => ToString.toString type
   | .vectorType type => type.toString
   | .tensorType type => type.toString
+  | .memrefType type => type.toString
   | .byteType type => ToString.toString type
   | .fastMathFlagsAttr attr => ToString.toString attr
   | .arithIntegerOverflowFlagsAttr attr => ToString.toString attr
@@ -1404,6 +1435,9 @@ instance : ToString VectorType where
 
 instance : ToString TensorType where
   toString := TensorType.toString
+
+instance : ToString MemRefType where
+  toString := MemRefType.toString
 
 instance : ToString FunctionType where
   toString := FunctionType.toString
@@ -1708,6 +1742,16 @@ def TensorType.decEq (type1 type2 : TensorType) : Decidable (type1 = type2) :=
 termination_by sizeOf type1
 decreasing_by exact TensorType.sizeOf_elementType
 
+def MemRefType.decEq (type1 type2 : MemRefType) : Decidable (type1 = type2) :=
+  if hshape : type1.shape = type2.shape then
+    match Attribute.decEq type1.elementType type2.elementType with
+    | isTrue _ => isTrue (by grind [cases MemRefType])
+    | isFalse _ => isFalse (by grind)
+  else
+    isFalse (by grind)
+termination_by sizeOf type1
+decreasing_by exact MemRefType.sizeOf_elementType
+
 def FunctionType.decEq (type1 type2 : FunctionType) : Decidable (type1 = type2) :=
   let inputs1 := type1.inputs
   let outputs1 := type1.outputs
@@ -1841,6 +1885,8 @@ def Attribute.decEq (attr1 attr2 : @& Attribute) : Decidable (attr1 = attr2) := 
     exact IsAttr.decEqAgainst x attr2 (VectorType.decEq x)
   case tensorType x =>
     exact IsAttr.decEqAgainst x attr2 (TensorType.decEq x)
+  case memrefType x =>
+    exact IsAttr.decEqAgainst x attr2 (MemRefType.decEq x)
   case integerAttr x =>
     exact IsAttr.decEqAgainst x attr2 (decEq x)
   case indexAttr x =>
@@ -1965,6 +2011,7 @@ end
 instance : DecidableEq Attribute := Attribute.decEq
 instance : DecidableEq VectorType := VectorType.decEq
 instance : DecidableEq TensorType := TensorType.decEq
+instance : DecidableEq MemRefType := MemRefType.decEq
 instance : DecidableEq FunctionType := FunctionType.decEq
 instance : DecidableEq LLVMFunctionType := LLVMFunctionType.decEq
 instance : DecidableEq CirFuncType := CirFuncType.decEq
@@ -1991,6 +2038,7 @@ def isType (attr : Attribute) : Bool :=
   | .floatType _ => true
   | .vectorType _ => true
   | .tensorType _ => true
+  | .memrefType _ => true
   | .byteType _ => true
   | .fastMathFlagsAttr _ => false
   | .arithIntegerOverflowFlagsAttr _ => false
@@ -2071,6 +2119,8 @@ theorem isType_floatType type : (Attribute.of FloatType type).isType = true := b
 theorem isType_vectorType type : (Attribute.of VectorType type).isType = true := by rfl
 @[simp, grind =]
 theorem isType_tensorType type : (Attribute.of TensorType type).isType = true := by rfl
+@[simp, grind =]
+theorem isType_memrefType type : (Attribute.of MemRefType type).isType = true := by rfl
 @[simp, grind =]
 theorem isType_byteType type : (Attribute.of LLVM.ByteType type).isType = true := by rfl
 @[simp, grind =]
@@ -2166,6 +2216,14 @@ def VectorType.isValidElementType (type : Attribute) : Bool :=
 /-- Whether `type` may be a tensor element type. As in MLIR, tensors and functions are not. -/
 def TensorType.isValidElementType (type : Attribute) : Bool :=
   !(type matches .tensorType _ | .functionType _)
+
+/--
+  Whether `type` may be a memref element type. As in MLIR, tensors and functions
+  are rejected. Nested memrefs are also rejected for now, as their in-memory
+  representation is not yet modelled.
+-/
+def MemRefType.isValidElementType (type : Attribute) : Bool :=
+  !(type matches .tensorType _ | .functionType _ | .memrefType _)
 
 /--
   An attribute that can be used as a type annotation for SSA values.
@@ -2371,6 +2429,7 @@ type_attribute_instance IntegerType => Attribute.integerType
 type_attribute_instance FloatType => Attribute.floatType
 type_attribute_instance VectorType => Attribute.vectorType
 type_attribute_instance TensorType => Attribute.tensorType
+type_attribute_instance MemRefType => Attribute.memrefType
 type_attribute_instance LLVM.ByteType => Attribute.byteType
 type_attribute_instance FunctionType => Attribute.functionType
 type_attribute_instance LLVMFunctionType => Attribute.llvmFunctionType

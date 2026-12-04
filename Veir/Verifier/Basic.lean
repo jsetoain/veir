@@ -268,6 +268,12 @@ def TypeAttr.verifyTensorType
   | .tensorType type => pure type
   | type => throw s!"{errMsg}, but found {type}"
 
+def TypeAttr.verifyMemRefType
+    (ty : TypeAttr) (errMsg : String) : Except String MemRefType :=
+  match ty.val with
+  | .memrefType type => pure type
+  | type => throw s!"{errMsg}, but found {type}"
+
 /--
   Verify the operand, result, region, and successor counts of an operation
   against fixed expected values. The instruction name is included in each error
