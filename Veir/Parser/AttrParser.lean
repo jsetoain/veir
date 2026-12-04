@@ -1195,6 +1195,17 @@ partial def parseOptionalTensorType : AttrParserM (Option TypeAttr) := do
   return some (TensorType.mk shape elementType)
 
 /--
+  Parse a ranked memref type with a static shape and identity layout, if present.
+  Its syntax is `memref<dim x ... x type>`, e.g., `memref<4xf32>` or `memref<2x4xi32>`.
+  Layouts and memory spaces are not yet supported.
+-/
+partial def parseOptionalMemRefType : AttrParserM (Option TypeAttr) := do
+  if !(← parseOptionalKeyword "memref".toByteArray) then
+    return none
+  let (shape, _, elementType) ← parseShapedTypeBody "memref" true MemRefType.isValidElementType
+  return some (MemRefType.mk shape elementType)
+
+/--
   Parse an LLVM pointer type, if present.
   Its syntax is `!llvm.ptr` or `!llvm.ptr<addressSpace>`.
   At present, this is just natural numbers.
@@ -1432,6 +1443,8 @@ partial def parseOptionalType : AttrParserM (Option TypeAttr) := do
     return some vectorType
   if let some tensorType ← parseOptionalTensorType then
     return some tensorType
+  if let some memrefType ← parseOptionalMemRefType then
+    return some memrefType
   if let some byteType ← parseOptionalByteType then
     return some byteType
   if let some registerType ← parseOptionalRegisterType then

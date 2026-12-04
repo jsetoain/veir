@@ -224,6 +224,27 @@ macro "#assert " e:term : command =>
 #assert expectErrorType "tensor<4x() -> ()>" "invalid tensor element type" (some 9)
 #assert expectErrorType "vector<4xtensor<2xf32>>" "invalid vector element type" (some 9)
 
+/-! ## MemRef types -/
+
+#assert expectSuccessType "memref<4xf32>" (MemRefType.mk #[4] FloatType.f32)
+#assert expectSuccessType "memref<2x4xi32>" (MemRefType.mk #[2, 4] (IntegerType.signless 32))
+#assert expectSuccessType "memref<2 x 4 x i32>" (MemRefType.mk #[2, 4] (IntegerType.signless 32))
+#assert expectSuccessType "memref<f32>" (MemRefType.mk #[] FloatType.f32)
+#assert expectSuccessType "memref<4xindex>" (MemRefType.mk #[4] IndexType.mk)
+#assert expectSuccessType "memref<4xvector<2xf32>>"
+  (MemRefType.mk #[4] (VectorType.mk #[2] FloatType.f32 #[] : Attribute))
+#assert expectSuccessAttr "memref<4xf32>" (MemRefType.mk #[4] FloatType.f32)
+#assert ToString.toString (MemRefType.mk #[2, 4] (IntegerType.signless 32) : MemRefType) ==
+  "memref<2x4xi32>"
+#assert ToString.toString (MemRefType.mk #[] FloatType.f32 : MemRefType) == "memref<f32>"
+#assert expectSuccessType "memref<0xf32>" (MemRefType.mk #[0] FloatType.f32)
+#assert expectErrorType "memref<4x>" "memref element type expected" (some 9)
+#assert expectErrorType "memref<?xf32>" "dynamic and unranked memref types are not supported" (some 7)
+#assert expectErrorType "memref<*xf32>" "dynamic and unranked memref types are not supported" (some 7)
+#assert expectErrorType "memref<4xtensor<2xf32>>" "invalid memref element type" (some 9)
+#assert expectErrorType "memref<4xmemref<2xf32>>" "invalid memref element type" (some 9)
+#assert expectErrorType "memref<4x() -> ()>" "invalid memref element type" (some 9)
+
 /-! ## Integer attributes -/
 
 #assert expectErrorAttr "0 : 2" "integer or float type expected after ':' in numeric attribute" (some 4)
